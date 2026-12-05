@@ -8,19 +8,28 @@ import gorbachev.id.core.model.ComposeDataBank;
 import gorbachev.id.core.model.ItemRecordCost;
 import gorbachev.id.core.model.ParamParser;
 import gorbachev.id.core.model.SummarizedItemCost;
+import gorbachev.id.appexpensesbank.catalog.CatalogEntry;
+import gorbachev.id.appexpensesbank.catalog.MccCollection;
+import gorbachev.id.appexpensesbank.catalog.MccCatalogStore;
+import gorbachev.id.appexpensesbank.catalog.MccCollectionsWindow;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
+import javafx.geometry.Pos;
 import javafx.print.PageLayout;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -72,6 +81,8 @@ public class HelloController implements Initializable {
     public Button generate;
     public Button settings;
     public Button openStatistics;
+    public Button catalogButton;
+    public Button themeToggle;
 
     public Label sumExpenses;
 
@@ -89,6 +100,12 @@ public class HelloController implements Initializable {
     public void initialize(URL url, ResourceBundle resourceBundle) {
         sumExpenses.setText("Еще не определено");
         fileBankStatement = new SimpleObjectProperty<>();
+
+        themeToggle.setText(ThemeManager.current() == ThemeManager.Theme.DARK ? "\u2600" : "\u263E");
+        themeToggle.setOnAction(e -> {
+            ThemeManager.toggle();
+            themeToggle.setText(ThemeManager.current() == ThemeManager.Theme.DARK ? "\u2600" : "\u263E");
+        });
 
         dateFrom.setValue(Bootstrap.getDateFrom());
         dateFrom.setEditable(false);
@@ -167,8 +184,7 @@ public class HelloController implements Initializable {
                 rootHBox.getChildren().add(imageView);
                 Label label = new Label(expensesBankInfo.getBankName());
                 label.setStyle("""
-                        -fx-fill: red;
-                        -fx-text-fill: black;
+                        -fx-text-fill: -color-fg;
                         """);
                 rootHBox.getChildren().add(label);
                 return rootHBox;
@@ -240,6 +256,7 @@ public class HelloController implements Initializable {
                 });
                 try {
                     Scene scene = new Scene(fxmlLoader.load(), 500, 400);
+                    ThemeManager.applyTo(scene);
                     Stage stage = new Stage();
                     stage.setScene(scene);
                     stage.initModality(Modality.WINDOW_MODAL);
@@ -255,29 +272,7 @@ public class HelloController implements Initializable {
 
         generate.addEventHandler(MouseEvent.MOUSE_CLICKED, mouseEvent -> {
             if (fileBankStatement.get() != null) {
-                try {
-                    WrapExpensesBankInfo bank = bankBox.getSelectionModel().getSelectedItem();
-                    if (bankBox.getSelectionModel().getSelectedItem() != null) {
-
-                        ParamParser paramParser = new ParamParser(fileBankStatement.get(),
-                                dateFrom.getValue(), dateTo.getValue(), ditalizationBox.getSelectionModel().getSelectedItem());
-                        resultParser = ManagerExpensesBank.parse(paramParser, bank.instanse.parser());
-                        ComposeDataBank composeData = manager.recompose(paramParser, resultParser);
-                        compseDeagram(composeData);
-                        sumExpenses.setText(String.valueOf(composeData.getSumExpenses()));
-                        Platform.runLater(()-> {
-                            showAlert(generate.getScene(), AlertType.SUCCESS, "Всё получилось УРА!!!!!!!!!!!!");
-                        });
-                    } else {
-                        System.out.println("не выбран банк");
-                    }
-                } catch (RuntimeException | IOException e) {
-                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    PrintStream errorPrint = new PrintStream(bos, true, StandardCharsets.UTF_8);
-                    e.printStackTrace(errorPrint);
-                    e.printStackTrace();
-                    showAlert(generate.getScene(), AlertType.ERROR, bos.toString(StandardCharsets.UTF_8));
-                }
+                runGenerate();
             }else {
                 showAlert(generate.getScene(), AlertType.MESSAGE_2, "Пожалуйста\n" +
                                                                 " загрузите файл 'Выписки' выбранного банка: "+ bankBox.getSelectionModel().getSelectedItem().instanse.getBankName());
@@ -291,6 +286,15 @@ public class HelloController implements Initializable {
             }
             new ComposeChart().showStatistics(openStatistics.getScene().getWindow(), periodOperations,
                     "Статистика за период", Modality.NONE, null, null);
+        });
+        catalogButton.setOnAction(actionEvent -> {
+            MccCollectionsWindow window = new MccCollectionsWindow(catalogButton.getScene().getWindow(),
+                    () -> {
+                        if (fileBankStatement.get() != null) {
+                            runGenerate();
+                        }
+                    });
+            window.show();
         });
         Platform.runLater(()-> {
             btnLoadFile.getScene().getWindow().setOnCloseRequest(new EventHandler<WindowEvent>() {
@@ -327,6 +331,83 @@ public class HelloController implements Initializable {
         return result.stream().map(WrapExpensesBankInfo::new)
                 .distinct() // unique elements next
                 .collect(Collectors.toList());
+    }
+
+    private void clearDiagram() {
+        scrollPane.setContent(null);
+        borderPaneDiagram.setTop(null);
+        periodOperations = new ArrayList<>();
+        sumExpenses.setText("Еще не определено");
+    }
+
+    private void updateActiveCategoriesHeader() {
+        MccCatalogStore store = Bootstrap.getMccCatalogStore();
+        Set<String> active = store.getActiveNames();
+
+        HBox bar = new HBox(8);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("diagram-header");
+
+        Label caption = new Label("Категории на диаграмме:");
+        caption.getStyleClass().add("diagram-header-caption");
+        bar.getChildren().add(caption);
+
+        if (active.isEmpty()) {
+            Label all = new Label("все операции (фильтр не применён)");
+            all.getStyleClass().add("chip-neutral");
+            bar.getChildren().add(all);
+        } else {
+            for (String name : active) {
+                Label chip = new Label(name);
+                chip.getStyleClass().add("chip");
+                chip.setWrapText(false);
+                bar.getChildren().add(chip);
+            }
+            int mccPlaces = store.activeKeyUnion().size();
+            Label hint = new Label("— " + mccPlaces + " MCC+место в выборке");
+            hint.getStyleClass().add("diagram-header-hint");
+            bar.getChildren().add(hint);
+        }
+
+        borderPaneDiagram.setTop(bar);
+        BorderPane.setMargin(bar, new Insets(0, 0, 12, 0));
+    }
+
+    private void runGenerate() {
+        WrapExpensesBankInfo bank = bankBox.getSelectionModel().getSelectedItem();
+        if (bank == null) {
+            System.out.println("не выбран банк");
+            return;
+        }
+        try {
+            ParamParser paramParser = new ParamParser(fileBankStatement.get(),
+                    dateFrom.getValue(), dateTo.getValue(), ditalizationBox.getSelectionModel().getSelectedItem());
+            resultParser = ManagerExpensesBank.parse(paramParser, bank.instanse.parser());
+
+            MccCatalogStore store = Bootstrap.getMccCatalogStore();
+            // Каталог пополняем ВСЕМИ обнаруженными (MCC + место) - до применения фильтра.
+            store.mergeDiscovered(resultParser.getCost());
+            // Применяем фильтр по активным коллекциям (объединение без двойного счёта).
+            Set<String> activeKeys = store.activeKeyUnion();
+            List<ItemRecordCost> filtered = store.filterByActive(resultParser.getCost());
+            if (!activeKeys.isEmpty() && filtered.isEmpty()) {
+                showAlert(generate.getScene(), AlertType.MESSAGE,
+                        "В выбранных коллекциях нет операций за этот период. Диаграмма не построена.");
+                clearDiagram();
+                return;
+            }
+            resultParser.setCost(filtered);
+
+            ComposeDataBank composeData = manager.recompose(paramParser, resultParser);
+            compseDeagram(composeData);
+            sumExpenses.setText(String.valueOf(composeData.getSumExpenses()));
+        } catch (RuntimeException | IOException e) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            PrintStream errorPrint = new PrintStream(bos, true, StandardCharsets.UTF_8);
+            e.printStackTrace(errorPrint);
+            e.printStackTrace();
+            showAlert(generate.getScene(), AlertType.ERROR, bos.toString(StandardCharsets.UTF_8));
+        }
     }
 
     private void compseDeagram(ComposeDataBank composeData) {
@@ -491,6 +572,7 @@ public class HelloController implements Initializable {
 
         lineChart.prefWidthProperty().bind(scrollPane.widthProperty());
         scrollPane.setContent(lineChart);
+        updateActiveCategoriesHeader();
 
         // Shift + Scroll: растягивание диограммы по ширине.
         // Перехватываем на этапе capture у scrollPane, т.к. на Windows Shift + колесо
@@ -653,7 +735,9 @@ public class HelloController implements Initializable {
                                         }
                                     }
                                 });
-                                textValue.setStyle("-fx-font-size: 5; -fx-text-fill: black;");
+                                textValue.setStyle("-fx-font-size: 10px; -fx-font-weight: 600; -fx-text-fill: -color-fg;"
+                                        + " -fx-background-color: -color-bg; -fx-background-radius: 8;"
+                                        + " -fx-border-color: -color-border; -fx-border-radius: 8; -fx-padding: 0 4 0 4;");
                                 ((StackPane) point).getChildren().add(textValue);
                             }
                         }
@@ -705,18 +789,54 @@ public class HelloController implements Initializable {
                 stage.initModality(modality);
             }
 
-            // Создаём таблицы
-            TableView<ItemRecordCost> tableView = createTableView(itemRecordCosts);
-            TableView<MccGroupRow> mccGroupTable = createMccGroupTable(itemRecordCosts);
+            // Данные для фильтрации в реальном времени
+            ObservableList<ItemRecordCost> master = FXCollections.observableArrayList(itemRecordCosts);
+            FilteredList<ItemRecordCost> filtered = new FilteredList<>(master, e -> true);
+            ObservableList<MccGroupRow> groupRows = FXCollections.observableArrayList();
+
+            // SortedList поверх FilteredList - чтобы сортировка по клику на колонку
+            // работала совместно с фильтром (сам FilteredList переупорядочивать нельзя).
+            TableView<ItemRecordCost> tableView = createTableView(FXCollections.<ItemRecordCost>emptyObservableList());
+            SortedList<ItemRecordCost> sorted = new SortedList<>(filtered);
+            sorted.comparatorProperty().bind(tableView.comparatorProperty());
+            tableView.setItems(sorted);
+            TableView<MccGroupRow> mccGroupTable = createMccGroupTable(groupRows);
 
             // Заголовок с количеством
-            Label headerLabel = new Label(headerTitle + " (" + itemRecordCosts.size() + " записей)");
+            Label headerLabel = new Label();
             headerLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 10px;");
-            Label headerGeneralExpenses = new Label("Общая сумма затрат: " + itemRecordCosts.stream().mapToDouble(ItemRecordCost::getAmount).sum());
+            Label headerGeneralExpenses = new Label();
             headerGeneralExpenses.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 10px;");
+
+            Runnable recompute = () -> {
+                List<ItemRecordCost> visible = new ArrayList<>(filtered);
+                groupRows.setAll(buildGroupRows(visible));
+                headerLabel.setText(headerTitle + " (" + visible.size() + " записей)");
+                headerGeneralExpenses.setText("Общая сумма затрат: " + visible.stream().mapToDouble(ItemRecordCost::getAmount).sum());
+            };
+
             // Контейнер
             HBox containerHBox = new HBox(10);
             containerHBox.getChildren().addAll(headerLabel, headerGeneralExpenses);
+
+            TextField mccFilter = new TextField();
+            mccFilter.setPromptText("Фильтр по MCC");
+            TextField placeFilter = new TextField();
+            placeFilter.setPromptText("Фильтр по месту операции");
+            Runnable applyFilter = () -> {
+                String m = mccFilter.getText().trim().toLowerCase(Locale.ROOT);
+                String p = placeFilter.getText().trim().toLowerCase(Locale.ROOT);
+                filtered.setPredicate(it ->
+                        (m.isEmpty() || (it.getOperationMcc() != null && it.getOperationMcc().toLowerCase(Locale.ROOT).contains(m)))
+                        && (p.isEmpty() || (it.getOperationPlace() != null && it.getOperationPlace().toLowerCase(Locale.ROOT).contains(p))));
+                recompute.run();
+            };
+            mccFilter.textProperty().addListener((o, a, b) -> applyFilter.run());
+            placeFilter.textProperty().addListener((o, a, b) -> applyFilter.run());
+            HBox filterRow = new HBox(10, mccFilter, placeFilter);
+            filterRow.setPadding(new Insets(0, 10, 0, 10));
+            HBox.setHgrow(mccFilter, Priority.ALWAYS);
+            HBox.setHgrow(placeFilter, Priority.ALWAYS);
 
             Label mccGroupCaption = new Label("Группировка по MCC");
             mccGroupCaption.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 4px 10px 0px 10px;");
@@ -733,13 +853,16 @@ public class HelloController implements Initializable {
             splitPane.setDividerPositions(0.45);
 
             VBox container = new VBox(5);
-            container.setStyle("-fx-background-color: white;");
-            container.getChildren().addAll(containerHBox, splitPane);
+            container.getStyleClass().add("stats-root");
+            container.getChildren().addAll(containerHBox, filterRow, splitPane);
+
+            recompute.run();
 
             // Таблица должна растягиваться
             VBox.setVgrow(splitPane, Priority.ALWAYS);
 
             Scene scene = new Scene(container);
+            ThemeManager.applyTo(scene);
             stage.setScene(scene);
 
             if (screenX != null && screenY != null) {
@@ -752,7 +875,7 @@ public class HelloController implements Initializable {
             stage.show();
         }
 
-        private TableView<ItemRecordCost> createTableView(List<ItemRecordCost> items) {
+        private TableView<ItemRecordCost> createTableView(ObservableList<ItemRecordCost> source) {
             TableView<ItemRecordCost> tableView = new TableView<>();
 
             // Колонки (как в предыдущем примере)
@@ -800,25 +923,12 @@ public class HelloController implements Initializable {
             // Растягиваем последнюю колонку
             tableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
 
-            tableView.getItems().addAll(items);
+            tableView.setItems(source);
             return tableView;
         }
 
-        private TableView<MccGroupRow> createMccGroupTable(List<ItemRecordCost> items) {
-            Map<String, List<ItemRecordCost>> grouped = items.stream().collect(Collectors.groupingBy(
-                    it -> (it.getOperationMcc() == null ? "" : it.getOperationMcc()) + "\u0000"
-                            + (it.getOperationPlace() == null ? "" : it.getOperationPlace()),
-                    LinkedHashMap::new, Collectors.toList()));
-
-            List<MccGroupRow> rows = grouped.values().stream().map(group -> {
-                ItemRecordCost first = group.get(0);
-                double sum = group.stream().mapToDouble(ItemRecordCost::getAmount).sum();
-                return new MccGroupRow(first.getOperationMcc(), first.getOperationPlace(),
-                        sum, first.getCurrency(), group.size());
-            }).sorted(Comparator.comparingDouble(MccGroupRow::getSum).reversed())
-                    .collect(Collectors.toList());
-
-            TableView<MccGroupRow> table = new TableView<>(FXCollections.observableArrayList(rows));
+        private TableView<MccGroupRow> createMccGroupTable(ObservableList<MccGroupRow> source) {
+            TableView<MccGroupRow> table = new TableView<>(source);
 
             TableColumn<MccGroupRow, String> mccColumn = new TableColumn<>("MCC код");
             mccColumn.setCellValueFactory(new PropertyValueFactory<>("mcc"));
@@ -850,6 +960,21 @@ public class HelloController implements Initializable {
             table.getColumns().addAll(mccColumn, placeColumn, sumColumn, countColumn);
             table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
             return table;
+        }
+
+        private List<MccGroupRow> buildGroupRows(List<ItemRecordCost> items) {
+            Map<String, List<ItemRecordCost>> grouped = items.stream().collect(Collectors.groupingBy(
+                    it -> (it.getOperationMcc() == null ? "" : it.getOperationMcc()) + "\u0000"
+                            + (it.getOperationPlace() == null ? "" : it.getOperationPlace()),
+                    LinkedHashMap::new, Collectors.toList()));
+
+            return grouped.values().stream().map(group -> {
+                ItemRecordCost first = group.get(0);
+                double sum = group.stream().mapToDouble(ItemRecordCost::getAmount).sum();
+                return new MccGroupRow(first.getOperationMcc(), first.getOperationPlace(),
+                        sum, first.getCurrency(), group.size());
+            }).sorted(Comparator.comparingDouble(MccGroupRow::getSum).reversed())
+                    .collect(Collectors.toList());
         }
 
         void addListeners(LineChart<String, Number> lineChart) {
@@ -931,6 +1056,7 @@ public class HelloController implements Initializable {
         rootPnl.setCenter(textFlow);
         rootPnl.setRight(messageIcon);
         Scene sceneMsg = new Scene(rootPnl, 400, 200);
+        ThemeManager.applyTo(sceneMsg);
         Stage stage = new Stage();
         stage.setMaxHeight(400);
         stage.setMaxWidth(600);

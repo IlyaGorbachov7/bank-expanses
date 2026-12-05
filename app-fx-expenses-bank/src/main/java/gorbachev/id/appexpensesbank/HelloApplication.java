@@ -12,9 +12,11 @@ import java.io.IOException;
 public class HelloApplication extends Application {
     @Override
     public void start(Stage stage) throws IOException {
+        ThemeManager.init();
         FXMLLoader fxmlLoader = new FXMLLoader(HelloApplication.class.getResource("hello-view.fxml"));
-        Scene scene = new Scene(fxmlLoader.load(), 720, 540);
-        stage.setTitle("Hello!");
+        Scene scene = new Scene(fxmlLoader.load(), 900, 620);
+        ThemeManager.applyTo(scene);
+        stage.setTitle("Учёт расходов по банкам");
         stage.setScene(scene);
         stage.show();
     }

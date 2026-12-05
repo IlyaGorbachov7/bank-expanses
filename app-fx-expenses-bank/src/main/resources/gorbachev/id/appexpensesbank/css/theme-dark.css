@@ -1,0 +1,14 @@
+/* Dark theme palette */
+.root {
+    -color-bg: #14171c;
+    -color-surface: #1c2027;
+    -color-surface-alt: #232935;
+    -color-fg: #e6e9ef;
+    -color-fg-muted: #9aa4b2;
+    -color-border: #333c4a;
+    -color-hover: #2c3442;
+    -color-field: #12151a;
+    -color-accent: #4c8dff;
+    -color-accent-hover: #5f9bff;
+    -color-accent-fg: #0d1015;
+}

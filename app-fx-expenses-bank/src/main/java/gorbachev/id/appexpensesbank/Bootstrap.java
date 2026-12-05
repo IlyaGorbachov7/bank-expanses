@@ -4,6 +4,7 @@ import by.gorbachevid.perse.resbndl.impl.PropertiesManagerBase;
 import by.gorbachevid.perse.util.FilesUtil;
 import by.gorbachevid.perse.util.NotAccessToFileException;
 import gorbachev.id.core.ExpensesBankInfo;
+import gorbachev.id.appexpensesbank.catalog.MccCatalogStore;
 import gorbachev.id.parent.BootstrapParent;
 import lombok.Getter;
 
@@ -28,10 +29,14 @@ public class Bootstrap {
     public static final String KEY_DATE_TO = "dateTo";
     public static final String KEY_SELECTED_BANK = "selectedBank";
     public static final String KEY_SELECTED_DEF_DIR_FILE = "defDir";
+    public static final String KEY_THEME = "theme";
 
     public static final String fileNameManagerBank = "path-jar-expenses-bank-info.txt";
 
     public static final String fileNameProperties = "configuration.properties";
+
+    public static final String fileNameMccCatalog = "mcc-catalog.json";
+    public static final String fileNameMccCollections = "mcc-collections.json";
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
 
@@ -39,6 +44,9 @@ public class Bootstrap {
 
     @Getter
     private static PropertiesManagerBase properties;
+
+    @Getter
+    private static MccCatalogStore mccCatalogStore;
 
     public static void configure(String[] args) throws IOException {
         BootstrapParent.configure(args);
@@ -53,6 +61,10 @@ public class Bootstrap {
         } else {
             properties = PropertiesManagerBase.builder().build(fileProperties.toFile());
         }
+        Path fileMccCatalog = Path.of(pathApp.toAbsolutePath().toString(), fileNameMccCatalog);
+        Path fileMccCollections = Path.of(pathApp.toAbsolutePath().toString(), fileNameMccCollections);
+        mccCatalogStore = new MccCatalogStore(fileMccCatalog, fileMccCollections);
+        mccCatalogStore.load();
     }
 
     public static void addPathToJarBankInfo(Path path) throws NotAccessToFileException {

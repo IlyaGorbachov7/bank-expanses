@@ -10,57 +10,68 @@
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.AnchorPane?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 
 <AnchorPane xmlns="http://javafx.com/javafx/22" xmlns:fx="http://javafx.com/fxml/1" fx:controller="gorbachev.id.appexpensesbank.HelloController">
    <children>
       <BorderPane AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
-         <center>
-            <VBox alignment="CENTER" spacing="20.0">
-                <padding>
-                    <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
-                </padding>
+         <padding>
+            <Insets bottom="16.0" left="16.0" right="16.0" top="16.0" />
+         </padding>
+         <top>
+            <HBox styleClass="toolbar" alignment="CENTER_LEFT" spacing="12.0">
+               <padding>
+                  <Insets bottom="14.0" left="16.0" right="16.0" top="14.0" />
+               </padding>
                <children>
-                  <AnchorPane prefHeight="89.0" prefWidth="678.0">
-                     <children>
-                        <DatePicker fx:id="dateFrom" layoutX="389.0" layoutY="48.0" prefHeight="25.0" prefWidth="115.0" />
-                        <Button fx:id="btnLoadFile" layoutX="230.0" layoutY="48.0" lineSpacing="120.0" mnemonicParsing="false" text="Загрузить файл" />
-                        <Label layoutX="338.0" layoutY="52.0" text="Периуд с" />
-                        <Label layoutX="504.0" layoutY="52.0" text="Периуд до" />
-                        <DatePicker fx:id="dateTo" layoutX="563.0" layoutY="48.0" prefHeight="25.0" prefWidth="115.0" />
-                        <ComboBox fx:id="bankBox" layoutX="14.0" layoutY="48.0" prefWidth="150.0" promptText="Банк" />
-                        <Button fx:id="settings" contentDisplay="GRAPHIC_ONLY" layoutX="164.0" layoutY="48.0" mnemonicParsing="false">
-                           <graphic>
-                              <ImageView fitHeight="16.0" fitWidth="16.0" pickOnBounds="true" preserveRatio="true">
-                                 <image>
-                                    <Image url="@settings.png" />
-                                 </image>
-                              </ImageView>
-                           </graphic>
-                        </Button>
-                     </children>
-                  </AnchorPane>
-                  <AnchorPane>
-                     <children>
-                        <BorderPane fx:id="borderPaneDiagram" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
-                           <center>
-                              <ScrollPane fx:id="scrollPane" maxHeight="1.7976931348623157E308" maxWidth="1.7976931348623157E308" BorderPane.alignment="CENTER" />
-                           </center>
-                        </BorderPane>
-                     </children>
-                  </AnchorPane>
-                  <AnchorPane prefHeight="200.0">
-                     <children>
-                        <ComboBox fx:id="ditalizationBox" layoutX="546.0" prefHeight="25.0" prefWidth="132.0" promptText="Датлизация" />
-                        <Button fx:id="generate" layoutX="522.0" layoutY="37.0" mnemonicParsing="false" text="Формировать диограмму" />
-                        <Label layoutX="14.0" layoutY="17.0" text="Обзая сумма затрат за периуд: " />
-                        <Label fx:id="sumExpenses" layoutX="201.0" layoutY="17.0" text="4234234$" />
-                        <Button fx:id="openStatistics" layoutX="14.0" layoutY="50.0" mnemonicParsing="false" text="Статистика за период" />
-                     </children>
-                  </AnchorPane>
+                  <ComboBox fx:id="bankBox" prefWidth="170.0" promptText="Банк" />
+                  <Button fx:id="settings" contentDisplay="GRAPHIC_ONLY" mnemonicParsing="false" styleClass="icon-button">
+                     <graphic>
+                        <ImageView fitHeight="18.0" fitWidth="18.0" pickOnBounds="true" preserveRatio="true">
+                           <image>
+                              <Image url="@settings.png" />
+                           </image>
+                        </ImageView>
+                     </graphic>
+                  </Button>
+                  <Button fx:id="btnLoadFile" mnemonicParsing="false" styleClass="accent" text="Загрузить файл" />
+                  <Region prefWidth="14.0" />
+                  <Label text="Период с" />
+                  <DatePicker fx:id="dateFrom" prefWidth="130.0" />
+                  <Label text="Период до" />
+                  <DatePicker fx:id="dateTo" prefWidth="130.0" />
+                  <Region HBox.hgrow="ALWAYS" />
+                  <Button fx:id="themeToggle" mnemonicParsing="false" styleClass="theme-toggle" text="&#x263E;" />
                </children>
-            </VBox>
+            </HBox>
+         </top>
+         <center>
+            <BorderPane fx:id="borderPaneDiagram">
+               <padding>
+                  <Insets bottom="16.0" top="16.0" />
+               </padding>
+               <center>
+                  <ScrollPane fx:id="scrollPane" maxHeight="1.7976931348623157E308" maxWidth="1.7976931348623157E308" styleClass="diagram-area" BorderPane.alignment="CENTER" />
+               </center>
+            </BorderPane>
          </center>
+         <bottom>
+            <HBox styleClass="statusbar" alignment="CENTER_LEFT" spacing="12.0">
+               <padding>
+                  <Insets bottom="14.0" left="16.0" right="16.0" top="14.0" />
+               </padding>
+               <children>
+                  <Label text="Общая сумма затрат за период:" />
+                  <Label fx:id="sumExpenses" styleClass="amount" text="4234234$" />
+                  <Region HBox.hgrow="ALWAYS" />
+                  <ComboBox fx:id="ditalizationBox" prefWidth="150.0" promptText="Детализация" />
+                  <Button fx:id="openStatistics" mnemonicParsing="false" text="Статистика за период" />
+                  <Button fx:id="catalogButton" mnemonicParsing="false" text="Каталог и коллекции MCC" />
+                  <Button fx:id="generate" mnemonicParsing="false" styleClass="accent" text="Формировать диаграмму" />
+               </children>
+            </HBox>
+         </bottom>
       </BorderPane>
    </children>
 </AnchorPane>

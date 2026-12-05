@@ -1,0 +1,14 @@
+/* Light theme palette */
+.root {
+    -color-bg: #f4f6fb;
+    -color-surface: #ffffff;
+    -color-surface-alt: #eef1f7;
+    -color-fg: #1f2733;
+    -color-fg-muted: #6b7688;
+    -color-border: #d5dbe6;
+    -color-hover: #e3e9f3;
+    -color-field: #ffffff;
+    -color-accent: #2f6fed;
+    -color-accent-hover: #2a62d4;
+    -color-accent-fg: #ffffff;
+}
