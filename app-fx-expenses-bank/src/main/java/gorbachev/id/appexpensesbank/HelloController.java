@@ -20,6 +20,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.geometry.Orientation;
 import javafx.print.PageLayout;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -70,12 +71,15 @@ public class HelloController implements Initializable {
     public ComboBox<DitailStatment> ditalizationBox;
     public Button generate;
     public Button settings;
+    public Button openStatistics;
 
     public Label sumExpenses;
 
     private SimpleObjectProperty<File> fileBankStatement;
 
     private ResultParser resultParser;
+
+    private List<ItemRecordCost> periodOperations = new ArrayList<>();
 
     private static org.slf4j.Logger log;
     ManagerExpensesBank manager = new ManagerExpensesBank();
@@ -106,7 +110,11 @@ public class HelloController implements Initializable {
         btnLoadFile.setOnAction(actionEvent -> {
             try {
                 if (!bankBox.getItems().isEmpty()) {
-                    fileBankStatement.set(getFromFileChooser(bankBox.getScene(), "file", bankBox.getSelectionModel().getSelectedItem().instanse.parser().supportedExtensions()));
+                    File selectedFile = getFromFileChooser(bankBox.getScene(), "file", bankBox.getSelectionModel().getSelectedItem().instanse.parser().supportedExtensions());
+                    if (selectedFile != null) {
+                        fileBankStatement.set(selectedFile);
+                        btnLoadFile.setText(selectedFile.getName());
+                    }
                 } else {
                     showAlert(btnLoadFile.getScene(), AlertType.MESSAGE, "Вы должны выбрать банк для того чтобы" +
                                                                          "прочитать загружаемый файл");
@@ -274,6 +282,15 @@ public class HelloController implements Initializable {
                 showAlert(generate.getScene(), AlertType.MESSAGE_2, "Пожалуйста\n" +
                                                                 " загрузите файл 'Выписки' выбранного банка: "+ bankBox.getSelectionModel().getSelectedItem().instanse.getBankName());
             }
+        });
+        openStatistics.setOnAction(actionEvent -> {
+            if (periodOperations == null || periodOperations.isEmpty()) {
+                showAlert(openStatistics.getScene(), AlertType.MESSAGE,
+                        "Сначала сформируйте диаграмму по файлу выписки, чтобы появилась статистика за период.");
+                return;
+            }
+            new ComposeChart().showStatistics(openStatistics.getScene().getWindow(), periodOperations,
+                    "Статистика за период", Modality.NONE, null, null);
         });
         Platform.runLater(()-> {
             btnLoadFile.getScene().getWindow().setOnCloseRequest(new EventHandler<WindowEvent>() {
@@ -461,6 +478,11 @@ public class HelloController implements Initializable {
         if (lineChart == null) {
             throw new RuntimeException();
         }
+        // Сохраняем все операции за период (объединяем операции по всем свечам),
+        // чтобы кнопка "Статистика за период" показывала агрегат по всему периуду.
+        this.periodOperations = composeChart.getItems().values().stream()
+                .flatMap(Collection::stream)
+                .collect(Collectors.toList());
 //        borderPaneDiagram.setTop(new Label("FFFFFFFFFFFFFFFFF"));
         scrollPane.setPannable(true);
         lineChart.setMinSize(1000, 600); // Устанавливаем минимальные размеры графика
@@ -469,6 +491,23 @@ public class HelloController implements Initializable {
 
         lineChart.prefWidthProperty().bind(scrollPane.widthProperty());
         scrollPane.setContent(lineChart);
+
+        // Shift + Scroll: растягивание диограммы по ширине.
+        // Перехватываем на этапе capture у scrollPane, т.к. на Windows Shift + колесо
+        // приходит как горизонтальный скролл (ScrollPane панорамирует вбок), а не как deltaY.
+        scrollPane.addEventFilter(ScrollEvent.ANY, scrollEvent -> {
+            if (!scrollEvent.isShiftDown()) {
+                return;
+            }
+            double magnitude = scrollEvent.getDeltaY() != 0 ? scrollEvent.getDeltaY() : scrollEvent.getDeltaX();
+            if (magnitude == 0) {
+                return;
+            }
+            lineChart.prefWidthProperty().unbind();
+            double widthFactor = magnitude > 0 ? 1.3 : 1 / 1.3;
+            lineChart.setPrefWidth(Math.max(lineChart.getMinWidth(), lineChart.getPrefWidth() * widthFactor));
+            scrollEvent.consume();
+        });
     }
 
     public String uniqueCodeToDisplayString(DitailStatment detail, String uniqueCode) {
@@ -632,7 +671,20 @@ public class HelloController implements Initializable {
                 return;
             }
 
-            // Создаём Stage вместо Popup
+            // Позиционируем рядом со свечой
+            Node source = (Node) event.getSource();
+            Bounds bounds = source.localToScreen(source.getBoundsInLocal());
+            showStatistics(source.getScene().getWindow(), itemRecordCosts, "Операции",
+                    Modality.WINDOW_MODAL, bounds.getMinX(), bounds.getMaxY());
+        }
+
+        public void showStatistics(Window owner, List<ItemRecordCost> itemRecordCosts, String headerTitle,
+                                   Modality modality, Double screenX, Double screenY) {
+
+            if (itemRecordCosts == null || itemRecordCosts.isEmpty()) {
+                return;
+            }
+
             Stage stage = new Stage();
 
             // ВАЖНО: делаем окно изменяемым
@@ -644,17 +696,21 @@ public class HelloController implements Initializable {
 
             // Устанавливаем начальный размер
             stage.setWidth(750);
-            stage.setHeight(450);
+            stage.setHeight(500);
 
-            // Делаем модальным относительно родительского окна
-            stage.initModality(Modality.WINDOW_MODAL);
-            stage.initOwner(((Node) event.getSource()).getScene().getWindow());
+            if (owner != null) {
+                stage.initOwner(owner);
+            }
+            if (modality != null) {
+                stage.initModality(modality);
+            }
 
-            // Создаём таблицу
+            // Создаём таблицы
             TableView<ItemRecordCost> tableView = createTableView(itemRecordCosts);
+            TableView<MccGroupRow> mccGroupTable = createMccGroupTable(itemRecordCosts);
 
             // Заголовок с количеством
-            Label headerLabel = new Label("Операции (" + itemRecordCosts.size() + " записей)");
+            Label headerLabel = new Label(headerTitle + " (" + itemRecordCosts.size() + " записей)");
             headerLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 10px;");
             Label headerGeneralExpenses = new Label("Общая сумма затрат: " + itemRecordCosts.stream().mapToDouble(ItemRecordCost::getAmount).sum());
             headerGeneralExpenses.setStyle("-fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 10px;");
@@ -662,21 +718,36 @@ public class HelloController implements Initializable {
             HBox containerHBox = new HBox(10);
             containerHBox.getChildren().addAll(headerLabel, headerGeneralExpenses);
 
+            Label mccGroupCaption = new Label("Группировка по MCC");
+            mccGroupCaption.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 4px 10px 0px 10px;");
+            VBox mccGroupBox = new VBox(2, mccGroupCaption, mccGroupTable);
+            VBox.setVgrow(mccGroupTable, Priority.ALWAYS);
+
+            Label operationsCaption = new Label("Все операции");
+            operationsCaption.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-padding: 4px 10px 0px 10px;");
+            VBox operationsBox = new VBox(2, operationsCaption, tableView);
+            VBox.setVgrow(tableView, Priority.ALWAYS);
+
+            SplitPane splitPane = new SplitPane(mccGroupBox, operationsBox);
+            splitPane.setOrientation(Orientation.VERTICAL);
+            splitPane.setDividerPositions(0.45);
+
             VBox container = new VBox(5);
             container.setStyle("-fx-background-color: white;");
-            container.getChildren().addAll(containerHBox, tableView);
+            container.getChildren().addAll(containerHBox, splitPane);
 
             // Таблица должна растягиваться
-            VBox.setVgrow(tableView, Priority.ALWAYS);
+            VBox.setVgrow(splitPane, Priority.ALWAYS);
 
             Scene scene = new Scene(container);
             stage.setScene(scene);
 
-            // Позиционируем рядом с кнопкой
-            Node source = (Node) event.getSource();
-            Bounds bounds = source.localToScreen(source.getBoundsInLocal());
-            stage.setX(bounds.getMinX());
-            stage.setY(bounds.getMaxY());
+            if (screenX != null && screenY != null) {
+                stage.setX(screenX);
+                stage.setY(screenY);
+            } else {
+                stage.centerOnScreen();
+            }
 
             stage.show();
         }
@@ -733,22 +804,65 @@ public class HelloController implements Initializable {
             return tableView;
         }
 
+        private TableView<MccGroupRow> createMccGroupTable(List<ItemRecordCost> items) {
+            Map<String, List<ItemRecordCost>> grouped = items.stream().collect(Collectors.groupingBy(
+                    it -> (it.getOperationMcc() == null ? "" : it.getOperationMcc()) + "\u0000"
+                            + (it.getOperationPlace() == null ? "" : it.getOperationPlace()),
+                    LinkedHashMap::new, Collectors.toList()));
+
+            List<MccGroupRow> rows = grouped.values().stream().map(group -> {
+                ItemRecordCost first = group.get(0);
+                double sum = group.stream().mapToDouble(ItemRecordCost::getAmount).sum();
+                return new MccGroupRow(first.getOperationMcc(), first.getOperationPlace(),
+                        sum, first.getCurrency(), group.size());
+            }).sorted(Comparator.comparingDouble(MccGroupRow::getSum).reversed())
+                    .collect(Collectors.toList());
+
+            TableView<MccGroupRow> table = new TableView<>(FXCollections.observableArrayList(rows));
+
+            TableColumn<MccGroupRow, String> mccColumn = new TableColumn<>("MCC код");
+            mccColumn.setCellValueFactory(new PropertyValueFactory<>("mcc"));
+
+            TableColumn<MccGroupRow, String> placeColumn = new TableColumn<>("Место операции");
+            placeColumn.setCellValueFactory(new PropertyValueFactory<>("place"));
+            placeColumn.setPrefWidth(250);
+
+            TableColumn<MccGroupRow, Number> sumColumn = new TableColumn<>("Сумма затрат");
+            sumColumn.setCellValueFactory(new PropertyValueFactory<>("sum"));
+            sumColumn.setCellFactory(column -> new TableCell<>() {
+                @Override
+                protected void updateItem(Number item, boolean empty) {
+                    super.updateItem(item, empty);
+                    if (empty || item == null) {
+                        setText(null);
+                        setStyle("");
+                    } else {
+                        MccGroupRow row = getTableView().getItems().get(getIndex());
+                        setText(String.format("%.2f %s", item.doubleValue(), row.getCurrency()));
+                        setStyle("-fx-text-fill: red;");
+                    }
+                }
+            });
+
+            TableColumn<MccGroupRow, Number> countColumn = new TableColumn<>("Кол-во операций");
+            countColumn.setCellValueFactory(new PropertyValueFactory<>("count"));
+
+            table.getColumns().addAll(mccColumn, placeColumn, sumColumn, countColumn);
+            table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+            return table;
+        }
+
         void addListeners(LineChart<String, Number> lineChart) {
 
-            // Добавление масштабирования
+            // Добавление масштабирования (зум по колесу без Shift)
             lineChart.setOnScroll((ScrollEvent event) -> {
                 double deltaY = event.getDeltaY();
-                System.out.println(deltaY);
                 if (deltaY == 0) return;
 
                 double scaleFactor = (deltaY > 0) ? 1.1 : 0.9;
-                if (event.isControlDown()) {
-                    lineChart.prefWidthProperty().unbind();
-                    lineChart.setPrefWidth(lineChart.getPrefWidth() + (deltaY > 0 ? 200 : -200));
-                } else {
-                    lineChart.setScaleX(lineChart.getScaleX() * scaleFactor);
-                    lineChart.setScaleY(lineChart.getScaleY() * scaleFactor);
-                }
+                lineChart.setScaleX(lineChart.getScaleX() * scaleFactor);
+                lineChart.setScaleY(lineChart.getScaleY() * scaleFactor);
+                event.consume();
             });
 
             // Добавление панорамирования
@@ -768,6 +882,17 @@ public class HelloController implements Initializable {
                 dragStartY = event.getSceneY();
             });
         }
+    }
+
+
+    @Getter
+    @AllArgsConstructor
+    public static class MccGroupRow {
+        private final String mcc;
+        private final String place;
+        private final double sum;
+        private final Currency currency;
+        private final int count;
     }
 
 

@@ -33,6 +33,8 @@ public class Bootstrap {
 
     public static final String fileNameProperties = "configuration.properties";
 
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+
     private static Path filePathJarBankInfo;
 
     @Getter
@@ -94,11 +96,10 @@ public class Bootstrap {
 
     public static LocalDate getDateFrom() {
         String defaultV = "01.01.2024";
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
         try {
-            return LocalDate.parse(properties.getValue(KEY_DATE_FROM, defaultV), formatter);
+            return LocalDate.parse(properties.getValue(KEY_DATE_FROM, defaultV), DATE_FORMATTER);
         } catch (DateTimeParseException e) {
-            return LocalDate.parse(defaultV, formatter);
+            return LocalDate.parse(defaultV, DATE_FORMATTER);
         }
     }
 
@@ -111,21 +112,20 @@ public class Bootstrap {
     }
 
     public static void setDateFrom(LocalDate date) {
-        properties.setValue(KEY_DATE_FROM, date.toString());
+        properties.setValue(KEY_DATE_FROM, date.format(DATE_FORMATTER));
     }
 
     public static LocalDate getDateTo() {
         String defaultV = "01.01.2025";
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
         try {
-            return LocalDate.parse(properties.getValue(KEY_DATE_TO, defaultV), formatter);
+            return LocalDate.parse(properties.getValue(KEY_DATE_TO, defaultV), DATE_FORMATTER);
         } catch (DateTimeParseException e) {
-            return LocalDate.parse(defaultV, formatter);
+            return LocalDate.parse(defaultV, DATE_FORMATTER);
         }
     }
 
     public static void setDateTo(LocalDate date) {
-        properties.setValue(KEY_DATE_TO, date.toString());
+        properties.setValue(KEY_DATE_TO, date.format(DATE_FORMATTER));
     }
 
     public static Path getDefSelectedDir() {
